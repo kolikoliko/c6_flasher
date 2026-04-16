@@ -1,0 +1,11 @@
+# Name,   Type, SubType, Offset,  Size
+nvs,      data, nvs,     0x9000,  0x6000,
+phy_init, data, phy,     0xf000,  0x1000,
+ota_data, data, ota,     0x10000, 0x2000,
+ota_0,    app,  ota_0,   0x20000, 0x300000,  
+ota_1,    app,  ota_1,   0x320000,0x300000,   
+factory,  app,  factory, 0x620000,0x300000,   
+storage,  data, spiffs,  0x920000,0x200000,
+c6_fw_pkg, data, 0x41, 0xB20000, 0x200000,   
+multi_model,    data, 0x40,     0xF00000,   0x20000
+gait_model, data, 0x40,     0xF20000,   0x50000
