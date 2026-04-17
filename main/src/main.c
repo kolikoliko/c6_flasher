@@ -8,9 +8,11 @@
 
 #include "c6_flasher_uart.h"
 #include "c6_flasher_sdio.h"
+#include "c6_status_led.h"
 
 static const char *TAG = "main";
 
+// esptool.py --chip esp32p4 --port COM5 --baud 921600 write_flash --force 0xB20000 c6_fw_bin/bootloader.bin 0xB30000 c6_fw_bin/partition-table.bin 0xB31000 c6_fw_bin/ota_data_initial.bin 0xB40000 c6_fw_bin/network_adapter.bin
 void app_main(void)
 {
     esp_err_t nvs_ret = nvs_flash_init();
@@ -25,8 +27,23 @@ void app_main(void)
         ESP_LOGW(TAG, "NVS init failed (0x%x), one-time flash flag may not persist", nvs_ret);
     }
 
-    vTaskDelay(pdMS_TO_TICKS(3000)); // 3s进入烧录程序
+    if (c6_status_led_init() == ESP_OK)
+    {
+        if (c6_flasher_is_flashed())
+        {
+            c6_status_led_set_on();
+        }
+        else
+        {
+            c6_status_led_set_off();
+        }
+    }
+    else
+    {
+        ESP_LOGW(TAG, "Status LED init failed");
+    }
 
+    vTaskDelay(pdMS_TO_TICKS(3000)); // 3s进入烧录程序
 
 #if (C6_FLASHER_DEBUG == true)
     xTaskCreatePinnedToCore(c6_flasher_sdio_task,

@@ -17,6 +17,7 @@
 #include "esp_partition.h"
 #include "nvs.h"
 #include "config.h"
+#include "c6_status_led.h"
 
 #define TAG "c6_flasher_sdio"
 #define C6_FLASH_NVS_NAMESPACE "c6_flasher"
@@ -113,6 +114,11 @@ static bool c6_flash_is_done(void)
     }
 
     return (done == 1U);
+}
+
+bool c6_flasher_is_flashed(void)
+{
+    return c6_flash_is_done();
 }
 
 static esp_err_t c6_flash_set_done(void)
@@ -337,10 +343,13 @@ void c6_flasher_sdio_task(void *arg)
 
     if (c6_flash_is_done())
     {
+        c6_status_led_set_on();
         ESP_LOGI(TAG, "flash_done flag is set, skip C6 flashing");
         vTaskDelete(NULL);
         return;
     }
+
+    c6_status_led_set_blink(400);
 
     // 先停 hosted 上层，再释放 SDMMC host，避免竞争后又被重新拉起
     // stop_hosted_and_release_sdio();
@@ -362,6 +371,7 @@ void c6_flasher_sdio_task(void *arg)
     if (loader_port_esp32_sdio_init(&config) != ESP_LOADER_SUCCESS)
     {
         ESP_LOGE(TAG, "SDIO initialization failed");
+        c6_status_led_set_off();
         vTaskDelete(NULL);
         return;
     }
@@ -381,6 +391,7 @@ void c6_flasher_sdio_task(void *arg)
         {
             ESP_LOGE(TAG, "Partition c6_fw_pkg not found");
             loader_port_esp32_sdio_deinit();
+            c6_status_led_set_off();
             vTaskDelete(NULL);
             return;
         }
@@ -392,6 +403,7 @@ void c6_flasher_sdio_task(void *arg)
             {
                 ESP_LOGE(TAG, "Flashing failed at image %s", images[i].name);
                 loader_port_esp32_sdio_deinit();
+                c6_status_led_set_off();
                 vTaskDelete(NULL);
                 return;
             }
@@ -411,6 +423,7 @@ void c6_flasher_sdio_task(void *arg)
         vTaskDelay(100 / portTICK_PERIOD_MS);
 
         ESP_LOGI(TAG, "C6 SDIO flasher task completed");
+        c6_status_led_set_on();
 
 #if (C6_SDIO_PRINTF_SWITCH == true)
         ESP_LOGI(TAG, "********************************************");
@@ -427,6 +440,7 @@ void c6_flasher_sdio_task(void *arg)
     {
         ESP_LOGE(TAG, "Connect to C6 by SDIO failed");
         loader_port_esp32_sdio_deinit();
+        c6_status_led_set_off();
     }
 
     vTaskDelete(NULL);

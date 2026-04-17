@@ -3,6 +3,7 @@ idf_component_register(
             "src/main.c"
             "src/c6_flasher_uart.c"
             "src/c6_flasher_sdio.c"
+            "src/c6_status_led.c"
                 
     PRIV_REQUIRES 
                     spi_flash
