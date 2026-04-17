@@ -15,9 +15,12 @@
 // #include "esp_hosted.h"
 
 #include "esp_partition.h"
+#include "nvs.h"
 #include "config.h"
 
 #define TAG "c6_flasher_sdio"
+#define C6_FLASH_NVS_NAMESPACE "c6_flasher"
+#define C6_FLASH_NVS_KEY_DONE "flash_done"
 
 // 是否打印C6中的日志，调试使用
 #define C6_SDIO_PRINTF_SWITCH false
@@ -81,6 +84,91 @@ typedef struct
 
 static uint8_t s_buf[BUF_LEN] = {0};
 
+static bool c6_flash_is_done(void)
+{
+    nvs_handle_t nvs_handle;
+    uint8_t done = 0;
+    esp_err_t err = nvs_open(C6_FLASH_NVS_NAMESPACE, NVS_READONLY, &nvs_handle);
+    if (err == ESP_ERR_NVS_NOT_FOUND)
+    {
+        return false;
+    }
+    if (err != ESP_OK)
+    {
+        ESP_LOGW(TAG, "nvs_open(readonly) failed: 0x%x", err);
+        return false;
+    }
+
+    err = nvs_get_u8(nvs_handle, C6_FLASH_NVS_KEY_DONE, &done);
+    nvs_close(nvs_handle);
+
+    if (err == ESP_ERR_NVS_NOT_FOUND)
+    {
+        return false;
+    }
+    if (err != ESP_OK)
+    {
+        ESP_LOGW(TAG, "nvs_get_u8 failed: 0x%x", err);
+        return false;
+    }
+
+    return (done == 1U);
+}
+
+static esp_err_t c6_flash_set_done(void)
+{
+    nvs_handle_t nvs_handle;
+    esp_err_t err = nvs_open(C6_FLASH_NVS_NAMESPACE, NVS_READWRITE, &nvs_handle);
+    if (err != ESP_OK)
+    {
+        ESP_LOGE(TAG, "nvs_open(readwrite) failed: 0x%x", err);
+        return err;
+    }
+
+    err = nvs_set_u8(nvs_handle, C6_FLASH_NVS_KEY_DONE, 1U);
+    if (err == ESP_OK)
+    {
+        err = nvs_commit(nvs_handle);
+    }
+    nvs_close(nvs_handle);
+
+    if (err != ESP_OK)
+    {
+        ESP_LOGE(TAG, "Failed to persist flash_done flag: 0x%x", err);
+    }
+    return err;
+}
+
+esp_err_t c6_flasher_mark_unflashed(void)
+{
+    nvs_handle_t nvs_handle;
+    esp_err_t err = nvs_open(C6_FLASH_NVS_NAMESPACE, NVS_READWRITE, &nvs_handle);
+    if (err != ESP_OK)
+    {
+        ESP_LOGE(TAG, "nvs_open(readwrite) failed when clear flash_done: 0x%x", err);
+        return err;
+    }
+
+    err = nvs_set_u8(nvs_handle, C6_FLASH_NVS_KEY_DONE, 0U);
+    if (err == ESP_OK)
+    {
+        err = nvs_commit(nvs_handle);
+    }
+    nvs_close(nvs_handle);
+
+    if (err == ESP_OK)
+    {
+        ESP_LOGI(TAG, "flash_done flag cleared (set to unflashed)");
+    }
+    else
+    {
+        ESP_LOGE(TAG, "Failed to clear flash_done flag: 0x%x", err);
+    }
+
+    return err;
+}
+
+#if (C6_SDIO_PRINTF_SWITCH == true)
 static void c6_sdio_slave_monitor(void *arg)
 {
     (void)arg;
@@ -96,6 +184,7 @@ static void c6_sdio_slave_monitor(void *arg)
         .source_clk = UART_SCLK_DEFAULT,
 #endif
     };
+    (void)uart_config;
 
     // ESP_ERROR_CHECK(uart_param_config(CONFIG_C6_UART_NUM, &uart_config));
 
@@ -118,6 +207,7 @@ static void c6_sdio_slave_monitor(void *arg)
         }
     }
 }
+#endif
 
 static esp_loader_error_t connect_to_target_sdio(void)
 {
@@ -245,6 +335,13 @@ void c6_flasher_sdio_task(void *arg)
     (void)arg;
     ESP_LOGI(TAG, "C6 SDIO flasher task started");
 
+    if (c6_flash_is_done())
+    {
+        ESP_LOGI(TAG, "flash_done flag is set, skip C6 flashing");
+        vTaskDelete(NULL);
+        return;
+    }
+
     // 先停 hosted 上层，再释放 SDMMC host，避免竞争后又被重新拉起
     // stop_hosted_and_release_sdio();
 
@@ -298,6 +395,15 @@ void c6_flasher_sdio_task(void *arg)
                 vTaskDelete(NULL);
                 return;
             }
+        }
+
+        if (c6_flash_set_done() == ESP_OK)
+        {
+            ESP_LOGI(TAG, "flash_done flag saved to NVS");
+        }
+        else
+        {
+            ESP_LOGW(TAG, "C6 flash succeeded, but flash_done flag was not saved");
         }
 
         esp_loader_reset_target();

@@ -6,6 +6,7 @@ idf_component_register(
                 
     PRIV_REQUIRES 
                     spi_flash
+                    nvs_flash
                     esp_driver_gpio
                     esp_driver_uart
                     esp_driver_sdmmc

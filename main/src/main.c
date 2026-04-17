@@ -1,15 +1,31 @@
 #include <stdio.h>
 #include "freertos/FreeRTOS.h" // FreeRTOS头文件
 #include "freertos/task.h"
+#include "esp_log.h"
+#include "nvs_flash.h"
 
 #include "config.h"
 
 #include "c6_flasher_uart.h"
 #include "c6_flasher_sdio.h"
 
+static const char *TAG = "main";
+
 void app_main(void)
 {
-    vTaskDelay(pdMS_TO_TICKS(15000)); // 3s进入烧录程序
+    esp_err_t nvs_ret = nvs_flash_init();
+    if (nvs_ret == ESP_ERR_NVS_NO_FREE_PAGES || nvs_ret == ESP_ERR_NVS_NEW_VERSION_FOUND)
+    {
+        ESP_ERROR_CHECK(nvs_flash_erase());
+        nvs_ret = nvs_flash_init();
+    }
+
+    if (nvs_ret != ESP_OK)
+    {
+        ESP_LOGW(TAG, "NVS init failed (0x%x), one-time flash flag may not persist", nvs_ret);
+    }
+
+    vTaskDelay(pdMS_TO_TICKS(3000)); // 3s进入烧录程序
 
 
 #if (C6_FLASHER_DEBUG == true)
