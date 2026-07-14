@@ -13,6 +13,7 @@
 static const char *TAG = "main";
 
 #define C6_FLASHER_MARK_UNFLASHED true
+#define C6_FLASHER_DEBUG false
 
 // esptool.py --chip esp32p4 --port COM5 --baud 921600 write_flash --force 0xB20000 c6_fw_bin/bootloader.bin 0xB30000 c6_fw_bin/partition-table.bin 0xB31000 c6_fw_bin/ota_data_initial.bin 0xB40000 c6_fw_bin/network_adapter.bin
 void app_main(void)
@@ -53,7 +54,7 @@ void app_main(void)
 
     vTaskDelay(pdMS_TO_TICKS(3000)); // 3s进入烧录程序
 
-#if (C6_FLASHER_DEBUG == true)
+#if (C6_FLASHER_DEBUG == false)
     xTaskCreatePinnedToCore(c6_flasher_sdio_task,
                             "c6_flasher_task",
                             8192,

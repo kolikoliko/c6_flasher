@@ -18,7 +18,7 @@ extern "C"
 
 // 目标 C6 固件版本：仅当已烧录且版本一致时才跳过烧录
 #ifndef C6_TARGET_FW_VERSION
-#define C6_TARGET_FW_VERSION "2.12.3"
+#define C6_TARGET_FW_VERSION "RFTest_V106_4cc3bb5_20250909"
 #endif
 
 // 调试串口引脚

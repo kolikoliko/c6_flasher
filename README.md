@@ -32,7 +32,7 @@
 # 擦除
 esptool.py --chip esp32p4 --port COM5 --baud 921600 erase_region 0xB20000 0x200000
 # 刷写
-esptool.py --chip esp32p4 --port COM5 --baud 921600 write_flash --force 0xB20000 c6_fw_bin/bootloader.bin 0xB30000 c6_fw_bin/partition-table.bin 0xB31000 c6_fw_bin/ota_data_initial.bin 0xB40000 c6_fw_bin/network_adapter.bin
+esptool.py --chip esp32p4 --port COM5 --baud 921600 write_flash --force 0xB20000 c6_fw_bin/ESP32-C6_RFTest_V106_4cc3bb5_20250909.bin
 ```
 
 

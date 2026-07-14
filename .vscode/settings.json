@@ -3,7 +3,7 @@
   "idf.openOcdConfigs": [
     "board/esp32p4-builtin.cfg"
   ],
-  "idf.currentSetup": "C:/Espressif/frameworks/esp-idf-v5.4.1/",
+  "idf.currentSetup": "C:\\dev\\ESP\\.espressif\\v5.4.4\\esp-idf",
   "idf.customExtraVars": {
     "IDF_TARGET": "esp32p4"
   },
@@ -14,5 +14,5 @@
     "--compile-commands-dir=c:\\Users\\kolik\\Documents\\code\\ESP-C6\\c6_flasher\\c6_flasher\\build"
   ],
   "idf.flashType": "UART",
-  "idf.portWin": "COM7"
+  "idf.portWin": "COM3"
 }

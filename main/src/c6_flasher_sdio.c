@@ -31,24 +31,11 @@
 #define FLASH_BLOCK_SIZE 1024
 #define PROGRESS_LOG_PERIOD_MS 1000
 
-// 需要用真实长度替换，命令查看：Get-ChildItem .\c6_fw_bin\*.bin | Select-Object Name,Length
-#define C6_BOOT_SIZE (23712)
-#define C6_PART_SIZE (3072)
-#define C6_OTA_SIZE (8192)
-#define C6_APP_SIZE (1162352)
-
-// 在 c6_fw_pkg 分区中的偏移
-// 必须先刷写进去 esptool.py --chip esp32p4 --port COM7 --baud 921600 write_flash --force 0xB20000 c6_fw_bin/bootloader.bin 0xB30000 c6_fw_bin/partition-table.bin 0xB31000 c6_fw_bin/ota_data_initial.bin 0xB40000 c6_fw_bin/network_adapter.bin
-#define PKG_OFF_BOOT 0x00000
-#define PKG_OFF_PART 0x10000
-#define PKG_OFF_OTA 0x11000
-#define PKG_OFF_APP 0x20000
-
-// C6 目标烧写地址（来自 C6 分区表）
-#define C6_ADDR_BOOT 0x0000
-#define C6_ADDR_PART 0x8000
-#define C6_ADDR_OTA 0xD000
-#define C6_ADDR_APP 0x10000
+// RF 合并镜像：从 C6 Flash 地址 0x0 开始烧录。
+// 更新 P4 包分区命令：esptool.py --chip esp32p4 --port COM7 --baud 921600 write_flash --force 0xB20000 c6_fw_bin/ESP32-C6_RFTest_V106_4cc3bb5_20250909.bin
+#define C6_RF_FIRMWARE_SIZE (109728)
+#define PKG_OFF_RF_FIRMWARE 0x00000
+#define C6_ADDR_RF_FIRMWARE 0x0000
 
 typedef struct
 {
@@ -445,10 +432,7 @@ void c6_flasher_sdio_task(void *arg)
         esp_err_t err;
         const esp_partition_t *pkg = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, 0x41, "c6_fw_pkg");
         const c6_image_t images[] = {
-            {"bootloader", PKG_OFF_BOOT, C6_BOOT_SIZE, C6_ADDR_BOOT},
-            {"partition", PKG_OFF_PART, C6_PART_SIZE, C6_ADDR_PART},
-            {"otadata", PKG_OFF_OTA, C6_OTA_SIZE, C6_ADDR_OTA},
-            {"app", PKG_OFF_APP, C6_APP_SIZE, C6_ADDR_APP},
+            {"rf_firmware", PKG_OFF_RF_FIRMWARE, C6_RF_FIRMWARE_SIZE, C6_ADDR_RF_FIRMWARE},
         };
 
         if (pkg == NULL)
