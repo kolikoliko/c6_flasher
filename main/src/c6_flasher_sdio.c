@@ -22,6 +22,8 @@
 #define TAG "c6_flasher_sdio"
 #define C6_FLASH_NVS_NAMESPACE "c6_flasher"
 #define C6_FLASH_NVS_KEY_DONE "flash_done"
+#define C6_FLASH_NVS_KEY_VERSION "fw_ver"
+#define C6_FLASH_FW_VERSION_MAX_LEN 32
 
 // 是否打印C6中的日志，调试使用
 #define C6_SDIO_PRINTF_SWITCH false
@@ -30,13 +32,13 @@
 #define PROGRESS_LOG_PERIOD_MS 1000
 
 // 需要用真实长度替换，命令查看：Get-ChildItem .\c6_fw_bin\*.bin | Select-Object Name,Length
-#define C6_BOOT_SIZE (24752)
+#define C6_BOOT_SIZE (23712)
 #define C6_PART_SIZE (3072)
 #define C6_OTA_SIZE (8192)
-#define C6_APP_SIZE (1141072)
+#define C6_APP_SIZE (1162352)
 
-// 在 c6_fw_pkg 分区中的偏移 
-// 必须先刷写进去 esptool.py --chip esp32p4 --port COM5 --baud 921600 write_flash --force 0xB20000 c6_fw_bin/bootloader.bin 0xB30000 c6_fw_bin/partition-table.bin 0xB31000 c6_fw_bin/ota_data_initial.bin 0xB40000 c6_fw_bin/network_adapter.bin
+// 在 c6_fw_pkg 分区中的偏移
+// 必须先刷写进去 esptool.py --chip esp32p4 --port COM7 --baud 921600 write_flash --force 0xB20000 c6_fw_bin/bootloader.bin 0xB30000 c6_fw_bin/partition-table.bin 0xB31000 c6_fw_bin/ota_data_initial.bin 0xB40000 c6_fw_bin/network_adapter.bin
 #define PKG_OFF_BOOT 0x00000
 #define PKG_OFF_PART 0x10000
 #define PKG_OFF_OTA 0x11000
@@ -47,31 +49,6 @@
 #define C6_ADDR_PART 0x8000
 #define C6_ADDR_OTA 0xD000
 #define C6_ADDR_APP 0x10000
-
-// P4 -> C6 SDIO 引脚（参考 esp32_sdio_example）
-#define board_type 2
-
-#if (board_type == 1)
-#define CONFIG_C6_SDIO_SLOT SDMMC_HOST_SLOT_1
-#define CONFIG_C6_SDIO_BOOT_PIN 32
-#define CONFIG_C6_SDIO_D0_PIN 14
-#define CONFIG_C6_SDIO_D1_PIN 15
-#define CONFIG_C6_SDIO_D2_PIN 16
-#define CONFIG_C6_SDIO_D3_PIN 17
-#define CONFIG_C6_SDIO_CLK_PIN 18
-#define CONFIG_C6_SDIO_CMD_PIN 19
-#define CONFIG_C6_RESET_TRIGGER_PIN 54
-#elif (board_type == 2)
-#define CONFIG_C6_SDIO_SLOT SDMMC_HOST_SLOT_1
-#define CONFIG_C6_SDIO_BOOT_PIN 33
-#define CONFIG_C6_SDIO_D0_PIN 29
-#define CONFIG_C6_SDIO_D1_PIN 28
-#define CONFIG_C6_SDIO_D2_PIN 27
-#define CONFIG_C6_SDIO_D3_PIN 26
-#define CONFIG_C6_SDIO_CLK_PIN 30
-#define CONFIG_C6_SDIO_CMD_PIN 31
-#define CONFIG_C6_RESET_TRIGGER_PIN 39
-#endif
 
 typedef struct
 {
@@ -116,12 +93,66 @@ static bool c6_flash_is_done(void)
     return (done == 1U);
 }
 
-bool c6_flasher_is_flashed(void)
+static bool c6_flash_get_saved_version(char *version_buf, size_t buf_len)
 {
-    return c6_flash_is_done();
+    nvs_handle_t nvs_handle;
+    size_t required = 0;
+    esp_err_t err = nvs_open(C6_FLASH_NVS_NAMESPACE, NVS_READONLY, &nvs_handle);
+    if (err != ESP_OK)
+    {
+        if (err != ESP_ERR_NVS_NOT_FOUND)
+        {
+            ESP_LOGW(TAG, "nvs_open(readonly) failed when read fw_ver: 0x%x", err);
+        }
+        return false;
+    }
+
+    err = nvs_get_str(nvs_handle, C6_FLASH_NVS_KEY_VERSION, NULL, &required);
+    if (err != ESP_OK)
+    {
+        nvs_close(nvs_handle);
+        if (err != ESP_ERR_NVS_NOT_FOUND)
+        {
+            ESP_LOGW(TAG, "nvs_get_str(size) failed: 0x%x", err);
+        }
+        return false;
+    }
+
+    if (required == 0 || required > buf_len)
+    {
+        nvs_close(nvs_handle);
+        ESP_LOGW(TAG, "stored fw_ver length invalid: %lu", (unsigned long)required);
+        return false;
+    }
+
+    err = nvs_get_str(nvs_handle, C6_FLASH_NVS_KEY_VERSION, version_buf, &required);
+    nvs_close(nvs_handle);
+
+    if (err != ESP_OK)
+    {
+        ESP_LOGW(TAG, "nvs_get_str(value) failed: 0x%x", err);
+        return false;
+    }
+
+    return true;
 }
 
-static esp_err_t c6_flash_set_done(void)
+static bool c6_flash_is_target_version(void)
+{
+    char stored_version[C6_FLASH_FW_VERSION_MAX_LEN] = {0};
+    if (!c6_flash_get_saved_version(stored_version, sizeof(stored_version)))
+    {
+        return false;
+    }
+    return (strcmp(stored_version, C6_TARGET_FW_VERSION) == 0);
+}
+
+bool c6_flasher_is_flashed(void)
+{
+    return c6_flash_is_done() && c6_flash_is_target_version();
+}
+
+static esp_err_t c6_flash_set_done_and_version(const char *version)
 {
     nvs_handle_t nvs_handle;
     esp_err_t err = nvs_open(C6_FLASH_NVS_NAMESPACE, NVS_READWRITE, &nvs_handle);
@@ -134,13 +165,17 @@ static esp_err_t c6_flash_set_done(void)
     err = nvs_set_u8(nvs_handle, C6_FLASH_NVS_KEY_DONE, 1U);
     if (err == ESP_OK)
     {
+        err = nvs_set_str(nvs_handle, C6_FLASH_NVS_KEY_VERSION, version);
+    }
+    if (err == ESP_OK)
+    {
         err = nvs_commit(nvs_handle);
     }
     nvs_close(nvs_handle);
 
     if (err != ESP_OK)
     {
-        ESP_LOGE(TAG, "Failed to persist flash_done flag: 0x%x", err);
+        ESP_LOGE(TAG, "Failed to persist flash status/version: 0x%x", err);
     }
     return err;
 }
@@ -156,6 +191,14 @@ esp_err_t c6_flasher_mark_unflashed(void)
     }
 
     err = nvs_set_u8(nvs_handle, C6_FLASH_NVS_KEY_DONE, 0U);
+    if (err == ESP_OK)
+    {
+        esp_err_t erase_err = nvs_erase_key(nvs_handle, C6_FLASH_NVS_KEY_VERSION);
+        if (erase_err != ESP_OK && erase_err != ESP_ERR_NVS_NOT_FOUND)
+        {
+            err = erase_err;
+        }
+    }
     if (err == ESP_OK)
     {
         err = nvs_commit(nvs_handle);
@@ -341,12 +384,33 @@ void c6_flasher_sdio_task(void *arg)
     (void)arg;
     ESP_LOGI(TAG, "C6 SDIO flasher task started");
 
-    if (c6_flash_is_done())
+    bool flash_done = c6_flash_is_done();
+    bool version_match = c6_flash_is_target_version();
+
+    if (flash_done && version_match)
     {
         c6_status_led_set_on();
-        ESP_LOGI(TAG, "flash_done flag is set, skip C6 flashing");
+        ESP_LOGI(TAG, "flash_done=1 and fw_ver=%s, skip C6 flashing", C6_TARGET_FW_VERSION);
         vTaskDelete(NULL);
         return;
+    }
+
+    if (!flash_done)
+    {
+        ESP_LOGI(TAG, "flash_done flag is not set, C6 flashing required");
+    }
+    else
+    {
+        char stored_version[C6_FLASH_FW_VERSION_MAX_LEN] = {0};
+        if (c6_flash_get_saved_version(stored_version, sizeof(stored_version)))
+        {
+            ESP_LOGI(TAG, "fw_ver mismatch (stored=%s, target=%s), C6 flashing required",
+                     stored_version, C6_TARGET_FW_VERSION);
+        }
+        else
+        {
+            ESP_LOGI(TAG, "fw_ver missing/invalid, C6 flashing required (target=%s)", C6_TARGET_FW_VERSION);
+        }
     }
 
     c6_status_led_set_blink(400);
@@ -409,13 +473,13 @@ void c6_flasher_sdio_task(void *arg)
             }
         }
 
-        if (c6_flash_set_done() == ESP_OK)
+        if (c6_flash_set_done_and_version(C6_TARGET_FW_VERSION) == ESP_OK)
         {
-            ESP_LOGI(TAG, "flash_done flag saved to NVS");
+            ESP_LOGI(TAG, "flash_done flag and fw_ver=%s saved to NVS", C6_TARGET_FW_VERSION);
         }
         else
         {
-            ESP_LOGW(TAG, "C6 flash succeeded, but flash_done flag was not saved");
+            ESP_LOGW(TAG, "C6 flash succeeded, but flash status/version was not saved");
         }
 
         esp_loader_reset_target();

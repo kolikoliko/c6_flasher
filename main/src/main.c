@@ -12,9 +12,12 @@
 
 static const char *TAG = "main";
 
+#define C6_FLASHER_MARK_UNFLASHED true
+
 // esptool.py --chip esp32p4 --port COM5 --baud 921600 write_flash --force 0xB20000 c6_fw_bin/bootloader.bin 0xB30000 c6_fw_bin/partition-table.bin 0xB31000 c6_fw_bin/ota_data_initial.bin 0xB40000 c6_fw_bin/network_adapter.bin
 void app_main(void)
 {
+
     esp_err_t nvs_ret = nvs_flash_init();
     if (nvs_ret == ESP_ERR_NVS_NO_FREE_PAGES || nvs_ret == ESP_ERR_NVS_NEW_VERSION_FOUND)
     {
@@ -26,6 +29,11 @@ void app_main(void)
     {
         ESP_LOGW(TAG, "NVS init failed (0x%x), one-time flash flag may not persist", nvs_ret);
     }
+
+#if (C6_FLASHER_MARK_UNFLASHED == true)
+    c6_flasher_mark_unflashed(); // 标记为未烧录状态
+    vTaskDelay(pdMS_TO_TICKS(5000));
+#endif
 
     if (c6_status_led_init() == ESP_OK)
     {

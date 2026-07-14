@@ -15,9 +15,6 @@
 
 #define TAG "c6_flasher"
 
-#define CONFIG_C6_BOOT_TRIGGER_PIN 33
-#define CONFIG_C6_RESET_TRIGGER_PIN 54
-
 // 是否打印C6中的日志，调试使用
 #define C6_PRINTF_SWTICH true
 
@@ -197,7 +194,7 @@ void c6_flasher_task(void *arg)
         .uart_rx_pin = CONFIG_C6_UART_RX_PIN,
         .uart_tx_pin = CONFIG_C6_UART_TX_PIN,
         .reset_trigger_pin = CONFIG_C6_RESET_TRIGGER_PIN,
-        .gpio0_trigger_pin = CONFIG_C6_BOOT_TRIGGER_PIN,
+        .gpio0_trigger_pin = CONFIG_C6_SDIO_BOOT_PIN,
     };
 
     if (loader_port_esp32_init(&config) != ESP_LOADER_SUCCESS)
